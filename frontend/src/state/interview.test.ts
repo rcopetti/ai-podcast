@@ -32,4 +32,10 @@ describe('interview reducer', () => {
     expect(s.status).toBe('error')
     expect(s.error).toBe('boom')
   })
+
+  it('reset returns to initial state', () => {
+    let s = reducer(initialState, { type: 'turn_start', turn_id: 1, speaker: 'guest', label: 'Ada', phase: 'intro', round: 0 })
+    s = reducer(s, { type: 'reset' })
+    expect(s).toEqual(initialState)
+  })
 })

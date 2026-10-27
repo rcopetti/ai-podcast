@@ -13,8 +13,12 @@ export const initialState: InterviewState = {
   status: 'idle', phase: null, round: 0, messages: [], speakingTurn: null, error: null,
 }
 
-export function reducer(state: InterviewState, ev: ServerEvent): InterviewState {
+export type InterviewAction = ServerEvent | { type: 'reset' }
+
+export function reducer(state: InterviewState, ev: InterviewAction): InterviewState {
   switch (ev.type) {
+    case 'reset':
+      return initialState
     case 'turn_start':
       return { ...state, messages: [...state.messages, {
         turnId: ev.turn_id, speaker: ev.speaker, label: ev.label,

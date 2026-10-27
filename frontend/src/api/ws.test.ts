@@ -4,15 +4,22 @@ import type { ServerEvent } from '../types'
 
 class MockWebSocket {
   static instances: MockWebSocket[] = []
+  static readonly CONNECTING = 0
+  static readonly OPEN = 1
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
   binaryType = ''
   sent: string[] = []
   closed = false
+  readyState = MockWebSocket.CONNECTING
   onmessage: ((e: { data: unknown }) => void) | null = null
+  onopen: (() => void) | null = null
   onclose: (() => void) | null = null
   url: string
   constructor(url: string) { this.url = url; MockWebSocket.instances.push(this) }
   send(data: string) { this.sent.push(data) }
-  close() { this.closed = true }
+  open() { this.readyState = MockWebSocket.OPEN; this.onopen?.() }
+  close() { this.closed = true; this.readyState = MockWebSocket.CLOSED }
 }
 
 beforeEach(() => {
@@ -61,11 +68,29 @@ describe('InterviewSocket', () => {
 
   it('sends JSON control frames', () => {
     const { sock, ws } = connect()
+    ws.open()
     sock.start(); sock.pause(); sock.resume(); sock.skip(); sock.stop()
     expect(ws.sent).toEqual([
       '{"type":"start"}', '{"type":"pause"}', '{"type":"resume"}',
       '{"type":"skip"}', '{"type":"stop"}',
     ])
+  })
+
+  it('queues sends while CONNECTING and flushes on open', () => {
+    const { sock, ws } = connect()
+    sock.start(); sock.pause()
+    expect(ws.sent).toEqual([])
+    ws.open()
+    expect(ws.sent).toEqual(['{"type":"start"}', '{"type":"pause"}'])
+  })
+
+  it('drops sends after the socket is closed', () => {
+    const { sock, ws } = connect()
+    ws.open()
+    sock.start()
+    sock.close()
+    sock.pause()
+    expect(ws.sent).toEqual(['{"type":"start"}'])
   })
 
   it('fires onClose and closes the socket', () => {

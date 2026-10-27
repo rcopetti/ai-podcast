@@ -6,7 +6,7 @@ import { SetupForm } from './components/SetupForm'
 import { SpeakerCard } from './components/SpeakerCard'
 import { Transcript } from './components/Transcript'
 import { initialState, reducer } from './state/interview'
-import type { Persona } from './types'
+import type { Persona, Status } from './types'
 import './App.css'
 
 export default function App() {
@@ -20,6 +20,7 @@ export default function App() {
   const [voiceNames, setVoiceNames] = useState({ host: 'Preston', guest: 'Maeve' })
   const sockRef = useRef<InterviewSocket | null>(null)
   const playerRef = useRef<PcmPlayer | null>(null)
+  const statusRef = useRef<Status>('idle')
 
   const onCreated = useCallback((id: string, p: Persona, subj: string,
                                  v: { host: string; guest: string }) => {
@@ -28,18 +29,25 @@ export default function App() {
   }, [])
 
   function start() {
-    if (!interviewId) return
+    if (!interviewId || sockRef.current) return
     const sock = new InterviewSocket(interviewId)
     const player = new PcmPlayer()
     player.onActiveTurn = setSpeakingTurn
     sock.onEvent = ev => {
+      if (ev.type === 'status') statusRef.current = ev.state
+      if (ev.type === 'error') statusRef.current = 'error'
       dispatch(ev)
       if (ev.type === 'audio_start') player.beginTurn(ev.turn_id)
       if (ev.type === 'audio_end') player.endTurn(ev.turn_id)
-      if (ev.type === 'status' && (ev.state === 'done' || ev.state === 'stopped')) player.stopAll()
+      // 'done' drains naturally; 'stopped'/'error' cut playback off
+      if ((ev.type === 'status' && ev.state === 'stopped') || ev.type === 'error') player.stopAll()
     }
     sock.onAudio = (tid, chunk) => player.push(tid, chunk)
-    sock.onClose = () => dispatch({ type: 'status', state: 'stopped' })
+    sock.onClose = () => {
+      if (!['done', 'error', 'stopped'].includes(statusRef.current)) {
+        dispatch({ type: 'status', state: 'stopped' })
+      }
+    }
     sockRef.current = sock
     playerRef.current = player
     setStarted(true)
@@ -52,7 +60,8 @@ export default function App() {
     sockRef.current?.close(); playerRef.current?.stopAll()
     sockRef.current = null; playerRef.current = null
     setInterviewId(null); setPersona(null); setStarted(false); setSpeakingTurn(null)
-    dispatch({ type: 'status', state: 'idle' })
+    statusRef.current = 'idle'
+    dispatch({ type: 'reset' })
   }
 
   if (!interviewId || !persona) {

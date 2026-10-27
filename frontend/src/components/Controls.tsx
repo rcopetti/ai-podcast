@@ -15,6 +15,7 @@ export function Controls({ status, onPause, onResume, onSkip, onStop, onReset }:
   const over = status === 'done' || status === 'stopped' || status === 'error'
   return (
     <div className="controls">
+      {status === 'connecting' && <button disabled>Connecting…</button>}
       {running && <button onClick={onPause}>⏸ Pause</button>}
       {paused && <button onClick={onResume}>▶ Resume</button>}
       {(running || paused) && <button onClick={onSkip}>⏭ Skip turn</button>}

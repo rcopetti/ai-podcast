@@ -29,8 +29,8 @@ export class InterviewSocket {
     this.ws.onclose = () => this.onClose?.()
   }
 
-  private send(type: string) {
-    const msg = JSON.stringify({ type })
+  private send(type: string, extra?: Record<string, unknown>) {
+    const msg = JSON.stringify({ type, ...extra })
     if (this.ws.readyState === WebSocket.OPEN) this.ws.send(msg)
     else if (this.ws.readyState === WebSocket.CONNECTING) this.pending.push(msg)
     // CLOSING/CLOSED: drop silently
@@ -38,7 +38,11 @@ export class InterviewSocket {
   start() { this.send('start') }
   pause() { this.send('pause') }
   resume() { this.send('resume') }
-  skip() { this.send('skip') }
+  skip(turnId?: number) {
+    // turnId = the turn the user is hearing; server only cancels generation
+    // if it is still producing that same turn
+    this.send('skip', turnId === undefined ? undefined : { turn_id: turnId })
+  }
   stop() { this.send('stop') }
   close() {
     this.pending = []

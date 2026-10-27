@@ -51,6 +51,7 @@ export default function App() {
     sockRef.current = sock
     playerRef.current = player
     setStarted(true)
+    dispatch({ type: 'status', state: 'connecting' })  // feedback while the model loads
     sock.start()
   }
 
@@ -83,7 +84,7 @@ export default function App() {
           status={state.status}
           onPause={() => { sockRef.current?.pause(); playerRef.current?.pause() }}
           onResume={() => { sockRef.current?.resume(); playerRef.current?.resume() }}
-          onSkip={() => { sockRef.current?.skip(); playerRef.current?.skipCurrent() }}
+          onSkip={() => { sockRef.current?.skip(speakingTurn ?? undefined); playerRef.current?.skipCurrent() }}
           onStop={() => { sockRef.current?.stop(); playerRef.current?.stopAll() }}
           onReset={reset}
         />

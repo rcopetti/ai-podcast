@@ -76,6 +76,14 @@ describe('InterviewSocket', () => {
     ])
   })
 
+  it('includes turn_id in skip when provided, omits it otherwise', () => {
+    const { sock, ws } = connect()
+    ws.open()
+    sock.skip(5)
+    sock.skip()
+    expect(ws.sent).toEqual(['{"type":"skip","turn_id":5}', '{"type":"skip"}'])
+  })
+
   it('queues sends while CONNECTING and flushes on open', () => {
     const { sock, ws } = connect()
     sock.start(); sock.pause()

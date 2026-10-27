@@ -6,8 +6,12 @@ HOST_LABEL = "Host"
 
 SPEECH_LEVELS = {
     "kids": {
-        "style": "as if speaking to young children — very simple words, playful analogies",
-        "depth": "Ask one simple, direct question at a time; answers cover a single idea in 1-2 short sentences.",
+        "style": ("as if explaining to a curious 8-year-old — everyday words only, "
+                  "warm and fun, relate every idea to things kids know like toys, "
+                  "games, animals, or school"),
+        "depth": ("Ask one simple question at a time; answers take a single idea and "
+                  "make it concrete with a familiar example — never use a grown-up "
+                  "word without explaining it in kid words."),
     },
     "teen": {
         "style": "as if speaking to teenagers — casual and relatable, explain any jargon you use",

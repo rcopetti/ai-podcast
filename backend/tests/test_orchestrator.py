@@ -188,10 +188,117 @@ async def test_skip_during_audio_advances():
 
 
 @pytest.mark.asyncio
-async def test_chat_failure_uses_filler():
+async def test_skip_mismatched_turn_is_noop():
+    # user hears turn N while server is mid turn N+1: skipping the audible
+    # turn must NOT cancel the in-flight generation
     rec = Recorder()
 
     async def chat_stream(messages):
+        yield "text"
+
+    async def decide(messages):
+        return "NEXT"
+
+    async def speech(text, voice):
+        for _ in range(4):
+            yield b"\x00" * 8
+
+    deps = orchestrator.Deps(chat_stream=chat_stream, decide=decide, speech=speech)
+    orch = make_orch(rec, deps)
+    orig_send = orch._send
+    skipped = {"done": False}
+
+    async def send_and_skip(msg):
+        await orig_send(msg)
+        if isinstance(msg, bytes) and not skipped["done"]:
+            skipped["done"] = True
+            assert orch._active_turn == 1
+            orch.skip(999)  # stale turn id — must not cancel turn 1
+
+    orch._send = send_and_skip
+    await orch.run()
+    # all 8 turns x 4 chunks forwarded despite the skip attempt
+    assert len(rec.binary) == 32
+    assert types(rec.events).count("audio_end") == 8
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+
+
+@pytest.mark.asyncio
+async def test_skip_between_turns_is_noop():
+    rec = Recorder()
+    deps = make_deps(["i", "q1", "a1", "q2", "a2", "q3", "a3", "bye"], ["NEXT"] * 3)
+    orch = make_orch(rec, deps)
+    assert orch._active_turn is None
+    orch.skip()    # legacy no-arg skip with no turn in flight
+    orch.skip(3)   # stale turn id
+    assert orch._skip is False
+    await orch.run()
+    assert len([e for e in rec.events if e["type"] == "turn_start"]) == 8
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+
+
+@pytest.mark.asyncio
+async def test_skip_while_paused_stays_paused():
+    rec = Recorder()
+    deps = make_deps(["i", "q1", "a1", "q2", "a2", "q3", "a3", "bye"], ["NEXT"] * 3)
+    orch = make_orch(rec, deps)
+    orch.pause()
+    task = asyncio.create_task(orch.run())
+    await asyncio.sleep(0.05)
+    orch.skip()
+    await asyncio.sleep(0.05)
+    # still parked at the first checkpoint — skip must not release it
+    assert [e["type"] for e in rec.events] == ["status"]
+    assert orch._skip is False
+    orch.resume()
+    await task
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+
+
+@pytest.mark.asyncio
+async def test_stale_skip_suppresses_next_turn():
+    rec = Recorder()
+    calls = {"n": 0}
+
+    async def chat_stream(messages):
+        calls["n"] += 1
+        yield "text"
+
+    async def decide(messages):
+        return "NEXT"
+
+    async def speech(text, voice):
+        yield b"\x00" * 4
+
+    deps = orchestrator.Deps(chat_stream=chat_stream, decide=decide, speech=speech)
+    orch = make_orch(rec, deps)
+    orig_send = orch._send
+    injected = {"done": False}
+
+    async def send_and_stale_skip(msg):
+        await orig_send(msg)
+        # a _skip flag left over between turns (no turn in flight)
+        if isinstance(msg, dict) and msg.get("type") == "status" and not injected["done"]:
+            injected["done"] = True
+            orch._skip = True
+
+    orch._send = send_and_stale_skip
+    await orch.run()
+    # the stale flag is consumed before the intro turn: no phase/turn_start,
+    # no LLM call for it; the remaining 7 turns run normally
+    assert ("intro", 0) not in phases(rec.events)
+    assert len([e for e in rec.events if e["type"] == "turn_start"]) == 7
+    assert calls["n"] == 7
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+
+
+@pytest.mark.asyncio
+async def test_chat_failure_uses_filler():
+    rec = Recorder()
+    calls = {"n": 0}
+
+    async def chat_stream(messages):
+        calls["n"] += 1
         raise RuntimeError("ollama down")
         yield
 
@@ -206,3 +313,30 @@ async def test_chat_failure_uses_filler():
     await orch.run()
     assert rec.events[-1] == {"type": "status", "state": "done"}
     assert all(h["text"] == "Let's move on." for h in orch.history)
+    assert calls["n"] == 16  # retried once per turn (8 turns x 2 attempts)
+
+
+@pytest.mark.asyncio
+async def test_chat_retry_once_recovers():
+    rec = Recorder()
+    calls = {"n": 0}
+
+    async def chat_stream(messages):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("ollama hiccup")
+            yield
+        yield "ok"
+
+    async def decide(messages):
+        return "NEXT"
+
+    async def speech(text, voice):
+        yield b"\x00" * 4
+
+    deps = orchestrator.Deps(chat_stream=chat_stream, decide=decide, speech=speech)
+    orch = make_orch(rec, deps)
+    await orch.run()
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+    assert orch.history[0] == {"speaker": "interviewer", "text": "ok"}
+    assert calls["n"] == 9  # 8 turns + 1 retry

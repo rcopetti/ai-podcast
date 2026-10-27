@@ -28,6 +28,7 @@ class CreateInterviewResponse(BaseModel):
 
 class ClientMessage(BaseModel):
     type: Literal["start", "pause", "resume", "skip", "stop"]
+    turn_id: int | None = None  # only meaningful for skip
 
 
 def ev_turn_start(turn_id: int, speaker: str, label: str, phase: str, round: int) -> dict:

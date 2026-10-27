@@ -99,7 +99,7 @@ async def stream(ws: WebSocket, iid: str):
                 orch.resume()
                 await send(protocol.ev_status("running"))
             elif msg.type == "skip":
-                orch.skip()
+                orch.skip(msg.turn_id)
             elif msg.type == "stop":
                 orch.stop()
     except WebSocketDisconnect:

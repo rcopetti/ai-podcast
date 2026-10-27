@@ -43,6 +43,7 @@ class Orchestrator:
         self._pause.set()
         self._skip = False
         self._stopped = False
+        self._active_turn: int | None = None
 
     def pause(self):
         self._pause.clear()
@@ -50,9 +51,14 @@ class Orchestrator:
     def resume(self):
         self._pause.set()
 
-    def skip(self):
-        self._skip = True
-        self._pause.set()
+    def skip(self, turn_id: int | None = None) -> None:
+        # Only cancels generation of the turn that is currently in flight;
+        # a skip aimed at an older (already forwarded) turn is ignored.
+        # Does NOT release the pause checkpoint: a parked orchestrator has
+        # _active_turn None, so skip while paused simply stays paused.
+        if (self._active_turn is not None
+                and (turn_id is None or turn_id == self._active_turn)):
+            self._skip = True
 
     def stop(self):
         self._stopped = True
@@ -97,7 +103,8 @@ class Orchestrator:
         msgs = build(self.subject, self.persona, self.history)
         text = await self._speak_turn("interviewer", agents.HOST_LABEL, phase,
                                       round_, msgs, self.voice_host)
-        self.history.append({"speaker": "interviewer", "text": text})
+        if text:
+            self.history.append({"speaker": "interviewer", "text": text})
 
     async def _guest_turn(self, phase: str, round_: int, build):
         await self._checkpoint()
@@ -106,34 +113,58 @@ class Orchestrator:
         msgs = build(self.subject, self.persona, self.history)
         text = await self._speak_turn("guest", self.persona.name, phase,
                                       round_, msgs, self.voice_guest)
-        self.history.append({"speaker": "guest", "text": text})
+        if text:
+            self.history.append({"speaker": "guest", "text": text})
 
     async def _speak_turn(self, speaker: str, label: str, phase: str,
                           round_: int, messages: list[dict], voice: str) -> str:
+        if self._skip:
+            # stale skip surviving between turns: consume it and emit no turn
+            # (avoids an empty bubble + a wasted LLM call)
+            self._skip = False
+            return ""
         self.turn_id += 1
         tid = self.turn_id
+        self._active_turn = tid
+        try:
+            return await self._speak_turn_body(tid, speaker, label, phase,
+                                               round_, messages, voice)
+        finally:
+            self._active_turn = None
+
+    async def _speak_turn_body(self, tid: int, speaker: str, label: str,
+                               phase: str, round_: int, messages: list[dict],
+                               voice: str) -> str:
         await self._send(protocol.ev_phase(phase, round_))
         await self._send(protocol.ev_turn_start(tid, speaker, label, phase, round_))
         parts: list[str] = []
-        stream = self.deps.chat_stream(messages)
-        try:
-            while True:
-                try:
-                    delta = await stream.__anext__()
-                except StopAsyncIteration:
-                    break
-                except Exception:
-                    logger.exception("chat stream failed (turn %s)", tid)
-                    break
-                if self._stopped or self._skip:
-                    break
-                parts.append(delta)
-                await self._send(protocol.ev_text_delta(tid, delta))
-        finally:
+        for attempt in (1, 2):
+            stream = self.deps.chat_stream(messages)
+            failed = False
             try:
-                await stream.aclose()
-            except Exception:
-                logger.exception("failed to close chat stream (turn %s)", tid)
+                while True:
+                    try:
+                        delta = await stream.__anext__()
+                    except StopAsyncIteration:
+                        break
+                    except Exception:
+                        logger.exception("chat stream failed (turn %s, attempt %s)",
+                                         tid, attempt)
+                        failed = True
+                        break
+                    if self._stopped or self._skip:
+                        break
+                    parts.append(delta)
+                    await self._send(protocol.ev_text_delta(tid, delta))
+            finally:
+                try:
+                    await stream.aclose()
+                except Exception:
+                    logger.exception("failed to close chat stream (turn %s)", tid)
+            # retry once on failure, but only before any delta was emitted —
+            # replaying a fresh stream after partial deltas would duplicate text
+            if not failed or parts or self._stopped or self._skip:
+                break
         text = "".join(parts).strip() or "Let's move on."
         await self._send(protocol.ev_turn_end(tid))
         if not self._stopped and not self._skip:

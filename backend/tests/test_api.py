@@ -36,6 +36,23 @@ def test_create_interview_returns_persona(client, monkeypatch):
     assert body["id"] in main.sessions
 
 
+def test_create_interview_stores_questions_and_level(client, monkeypatch):
+    async def fake_chat(messages, model=None, json_mode=False):
+        return '{"name": "Dr. Ada", "role": "Physicist", "bio": "Quantum."}'
+    monkeypatch.setattr(main.ollama_client, "chat_text", fake_chat)
+    resp = client.post("/api/interviews", json={
+        "subject": "quantum computing", "questions": 8, "level": "technical"})
+    assert resp.status_code == 200
+    sess = main.sessions[resp.json()["id"]]
+    assert sess["questions"] == 8
+    assert sess["level"] == "technical"
+
+
+def test_create_interview_rejects_bad_questions(client):
+    resp = client.post("/api/interviews", json={"subject": "x", "questions": 11})
+    assert resp.status_code == 422
+
+
 def test_create_interview_fallback_persona(client, monkeypatch):
     async def fake_chat(messages, model=None, json_mode=False):
         return "not json at all"

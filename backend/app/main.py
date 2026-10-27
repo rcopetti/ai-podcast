@@ -49,6 +49,8 @@ async def create_interview(req: protocol.CreateInterviewRequest):
         "persona": persona,
         "voice_host": req.voice_host or config.DEFAULT_HOST_VOICE,
         "voice_guest": req.voice_guest or config.DEFAULT_GUEST_VOICE,
+        "questions": req.questions,
+        "level": req.level,
     }
     return protocol.CreateInterviewResponse(id=iid, persona=persona)
 
@@ -68,9 +70,11 @@ async def stream(ws: WebSocket, iid: str):
         else:
             await ws.send_text(json.dumps(msg))
 
-    orch = orchestrator.Orchestrator(sess["subject"], sess["persona"],
-                                     sess["voice_host"], sess["voice_guest"],
-                                     send, deps=deps)
+    orch = orchestrator.Orchestrator(
+        sess["subject"], sess["persona"],
+        sess["voice_host"], sess["voice_guest"], send, deps=deps,
+        questions=sess.get("questions", config.QUESTIONS_PER_INTERVIEW),
+        level=sess.get("level", "general"))
     run_task: asyncio.Task | None = None
     recv_task = asyncio.create_task(ws.receive_text())
     try:

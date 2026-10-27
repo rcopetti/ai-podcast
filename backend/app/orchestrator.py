@@ -1,10 +1,13 @@
 import asyncio
 import contextlib
+import logging
 from dataclasses import dataclass
 from typing import AsyncIterator, Awaitable, Callable
 
 from . import agents, config, ollama_client, protocol, tts
 from .protocol import Persona
+
+logger = logging.getLogger(__name__)
 
 SendFunc = Callable[[dict | bytes], Awaitable[None]]
 ChatStreamFunc = Callable[[list[dict]], AsyncIterator[str]]
@@ -58,8 +61,7 @@ class Orchestrator:
     async def run(self):
         try:
             await self._send(protocol.ev_status("running"))
-            await self._interviewer_turn("intro", 0,
-                lambda s, p, h: agents.intro_messages(s, p, h))
+            await self._interviewer_turn("intro", 0, agents.intro_messages)
             for r in range(1, config.QUESTIONS_PER_INTERVIEW + 1):
                 if self._stopped:
                     break
@@ -82,8 +84,11 @@ class Orchestrator:
         except asyncio.CancelledError:
             raise
         except Exception as e:
-            await self._send(protocol.ev_error(str(e)))
-            await self._send(protocol.ev_status("error"))
+            logger.exception("interview failed")
+            with contextlib.suppress(Exception):
+                await self._send(protocol.ev_error(str(e)))
+            with contextlib.suppress(Exception):
+                await self._send(protocol.ev_status("error"))
 
     async def _interviewer_turn(self, phase: str, round_: int, build):
         await self._checkpoint()
@@ -110,37 +115,60 @@ class Orchestrator:
         await self._send(protocol.ev_phase(phase, round_))
         await self._send(protocol.ev_turn_start(tid, speaker, label, phase, round_))
         parts: list[str] = []
+        stream = self.deps.chat_stream(messages)
         try:
-            async with contextlib.aclosing(self.deps.chat_stream(messages)) as stream:
-                async for delta in stream:
-                    if self._stopped or self._skip:
-                        break
-                    parts.append(delta)
-                    await self._send(protocol.ev_text_delta(tid, delta))
-        except Exception:
-            pass
+            while True:
+                try:
+                    delta = await stream.__anext__()
+                except StopAsyncIteration:
+                    break
+                except Exception:
+                    logger.exception("chat stream failed (turn %s)", tid)
+                    break
+                if self._stopped or self._skip:
+                    break
+                parts.append(delta)
+                await self._send(protocol.ev_text_delta(tid, delta))
+        finally:
+            try:
+                await stream.aclose()
+            except Exception:
+                logger.exception("failed to close chat stream (turn %s)", tid)
         text = "".join(parts).strip() or "Let's move on."
         await self._send(protocol.ev_turn_end(tid))
         if not self._stopped and not self._skip:
             await self._send(protocol.ev_audio_start(tid))
+            stream = self.deps.speech(text, voice)
             try:
-                async with contextlib.aclosing(self.deps.speech(text, voice)) as stream:
-                    async for pcm in stream:
-                        if self._stopped or self._skip:
-                            break
-                        await self._send(pcm)
-            except Exception as e:
-                await self._send(protocol.ev_audio_error(tid, str(e)))
+                while True:
+                    try:
+                        pcm = await stream.__anext__()
+                    except StopAsyncIteration:
+                        break
+                    except Exception as e:
+                        await self._send(protocol.ev_audio_error(tid, str(e)))
+                        break
+                    if self._stopped or self._skip:
+                        break
+                    await self._send(pcm)
             finally:
+                try:
+                    await stream.aclose()
+                except Exception:
+                    logger.exception("failed to close speech stream (turn %s)", tid)
                 await self._send(protocol.ev_audio_end(tid))
         self._skip = False
         return text
 
     async def _should_followup(self) -> bool:
+        await self._checkpoint()
+        if self._stopped:
+            return False
         try:
             msgs = agents.followup_decision_messages(self.subject, self.persona, self.history)
             return agents.parse_decision(await self.deps.decide(msgs)) == "FOLLOWUP"
         except Exception:
+            logger.exception("followup decision failed")
             return False
 
     async def _checkpoint(self):

@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from app import orchestrator
 from app.protocol import Persona
@@ -135,3 +137,72 @@ async def test_history_accumulates():
     await orch.run()
     assert len(orch.history) == 8
     assert orch.history[0] == {"speaker": "interviewer", "text": "intro-txt"}
+
+
+@pytest.mark.asyncio
+async def test_pause_blocks_until_resume():
+    rec = Recorder()
+    deps = make_deps(["i", "q1", "a1", "q2", "a2", "q3", "a3", "bye"], ["NEXT"] * 3)
+    orch = make_orch(rec, deps)
+    orch.pause()
+    task = asyncio.create_task(orch.run())
+    await asyncio.sleep(0.05)
+    assert [e["type"] for e in rec.events] == ["status"]
+    orch.resume()
+    await task
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+
+
+@pytest.mark.asyncio
+async def test_skip_during_audio_advances():
+    rec = Recorder()
+    texts = iter(["i", "q1", "a1", "q2", "a2", "q3", "a3", "bye"])
+
+    async def chat_stream(messages):
+        yield next(texts, "...")
+
+    async def decide(messages):
+        return "NEXT"
+
+    async def speech(text, voice):
+        for _ in range(10):
+            yield b"\x00" * 8
+
+    deps = orchestrator.Deps(chat_stream=chat_stream, decide=decide, speech=speech)
+    orch = make_orch(rec, deps)
+    orig_send = orch._send
+    skipped = {"done": False}
+
+    async def send_and_skip(msg):
+        await orig_send(msg)
+        if isinstance(msg, bytes) and not skipped["done"]:
+            skipped["done"] = True
+            orch.skip()
+
+    orch._send = send_and_skip
+    await orch.run()
+    # turn 1 audio truncated (10 chunks available, fewer forwarded), interview still completes
+    assert len(rec.binary) < 80
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+    assert "audio_end" in types(rec.events)
+
+
+@pytest.mark.asyncio
+async def test_chat_failure_uses_filler():
+    rec = Recorder()
+
+    async def chat_stream(messages):
+        raise RuntimeError("ollama down")
+        yield
+
+    async def decide(messages):
+        return "NEXT"
+
+    async def speech(text, voice):
+        yield b"\x00" * 4
+
+    deps = orchestrator.Deps(chat_stream=chat_stream, decide=decide, speech=speech)
+    orch = make_orch(rec, deps)
+    await orch.run()
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+    assert all(h["text"] == "Let's move on." for h in orch.history)

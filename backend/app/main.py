@@ -92,6 +92,11 @@ async def stream(ws: WebSocket, iid: str):
             recv_task = asyncio.create_task(ws.receive_text())
             if msg.type == "start" and run_task is None:
                 run_task = asyncio.create_task(orch.run())
+            elif msg.type == "revoice" and run_task is None:
+                run_task = asyncio.create_task(orch.revoice(
+                    msg.turns or [],
+                    msg.voice_host or sess["voice_host"],
+                    msg.voice_guest or sess["voice_guest"]))
             elif msg.type == "pause":
                 orch.pause()
                 await send(protocol.ev_status("paused"))
@@ -111,4 +116,5 @@ async def stream(ws: WebSocket, iid: str):
         await asyncio.gather(recv_task, return_exceptions=True)
         if run_task:
             await asyncio.gather(run_task, return_exceptions=True)
-        sessions.pop(iid, None)
+        # sessions[iid] is retained: a later stream connection may send
+        # 'revoice' to regenerate this interview's audio with new voices

@@ -30,3 +30,19 @@ async def test_header_split_across_chunks():
 async def test_stream_shorter_than_header_yields_nothing():
     out = await collect(tts.strip_wav_header(aiter([b"short"])))
     assert out == []
+
+
+@pytest.mark.asyncio
+async def test_speech_pcm_wraps_ollama_stream(monkeypatch):
+    async def fake_speech(text, voice):
+        assert (text, voice) == ("hello", "Maeve")
+        yield b"H" * 44 + b"pcm"
+
+    monkeypatch.setattr(tts.ollama_client, "speech_bytes", fake_speech)
+    assert [c async for c in tts.speech_pcm("hello", "Maeve")] == [b"pcm"]
+
+
+@pytest.mark.asyncio
+async def test_exactly_header_sized_stream_yields_nothing():
+    out = await collect(tts.strip_wav_header(aiter([b"H" * 44])))
+    assert out == []

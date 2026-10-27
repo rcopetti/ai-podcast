@@ -1,11 +1,11 @@
-from typing import AsyncIterator
+from typing import AsyncIterable, AsyncIterator
 
 from . import ollama_client
 
 WAV_HEADER_SIZE = 44
 
 
-async def strip_wav_header(chunks: AsyncIterator[bytes]) -> AsyncIterator[bytes]:
+async def strip_wav_header(chunks: AsyncIterable[bytes]) -> AsyncIterator[bytes]:
     it = chunks.__aiter__()
     buf = bytearray()
     try:

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { fetchVoices, createInterview } from './rest'
+import { fetchVoices, createInterview, voiceSampleUrl } from './rest'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -11,6 +11,11 @@ describe('rest api', () => {
   it('fetchVoices returns the voices array', async () => {
     mockFetch(() => ({ ok: true, json: async () => ({ voices: ['Preston', 'Maeve'] }) }))
     await expect(fetchVoices()).resolves.toEqual(['Preston', 'Maeve'])
+  })
+
+  it('voiceSampleUrl builds the encoded sample URL', () => {
+    expect(voiceSampleUrl('Maeve')).toBe('/api/voices/Maeve/sample')
+    expect(voiceSampleUrl('a voice')).toBe('/api/voices/a%20voice/sample')
   })
 
   it('fetchVoices throws on failure', async () => {

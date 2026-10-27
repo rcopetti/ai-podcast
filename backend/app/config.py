@@ -10,6 +10,8 @@ SAMPLE_RATE = 24000
 AUDIO_CHUNK_SIZE = 8192
 REQUEST_TIMEOUT = 180.0
 
+VOICE_SAMPLE_TEXT = "Hi! I'm {voice}. This is how I'll sound in the interview."
+
 FALLBACK_VOICES = [
     "Alfie", "Bryony", "Delia", "Easton", "Edwin", "Everly", "Freya",
     "Hadley", "Harper", "Hugh", "Imogen", "Juniper", "Lottie", "Maeve",

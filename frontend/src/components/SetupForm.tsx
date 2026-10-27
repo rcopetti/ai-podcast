@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { createInterview, fetchVoices } from '../api/rest'
+import { useEffect, useRef, useState } from 'react'
+import { createInterview, fetchVoices, voiceSampleUrl } from '../api/rest'
 import type { Persona } from '../types'
 
 interface Props {
@@ -28,8 +28,16 @@ export function SetupForm({ onCreated, onError }: Props) {
   const [questions, setQuestions] = useState(3)
   const [level, setLevel] = useState('general')
   const [busy, setBusy] = useState(false)
+  const sampleRef = useRef<HTMLAudioElement | null>(null)
 
   useEffect(() => { fetchVoices().then(setVoices).catch(() => setVoices([])) }, [])
+
+  function previewVoice(voice: string) {
+    sampleRef.current?.pause()
+    const audio = new Audio(voiceSampleUrl(voice))
+    sampleRef.current = audio
+    audio.play().catch(() => {})  // autoplay blocked or TTS down — ignore
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -63,12 +71,18 @@ export function SetupForm({ onCreated, onError }: Props) {
       </label>
       <div className="voices">
         <label>Host voice
-          <select value={hostVoice} onChange={e => setHostVoice(e.target.value)}>
+          <select value={hostVoice} onChange={e => {
+            setHostVoice(e.target.value)
+            previewVoice(e.target.value)
+          }}>
             {voices.map(v => <option key={v} value={v}>{v}</option>)}
           </select>
         </label>
         <label>Guest voice
-          <select value={guestVoice} onChange={e => setGuestVoice(e.target.value)}>
+          <select value={guestVoice} onChange={e => {
+            setGuestVoice(e.target.value)
+            previewVoice(e.target.value)
+          }}>
             {voices.map(v => <option key={v} value={v}>{v}</option>)}
           </select>
         </label>

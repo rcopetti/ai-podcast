@@ -4,7 +4,7 @@ import logging
 import uuid
 
 import httpx
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import agents, config, ollama_client, orchestrator, protocol
@@ -29,6 +29,16 @@ async def voices():
     except Exception:
         logger.exception("list_voices failed; using fallback voices")
     return {"voices": config.FALLBACK_VOICES}
+
+
+@app.get("/api/voices/{voice}/sample")
+async def voice_sample(voice: str):
+    text = config.VOICE_SAMPLE_TEXT.format(voice=voice)
+    try:
+        wav = b"".join([c async for c in ollama_client.speech_bytes(text, voice)])
+    except (httpx.HTTPError, RuntimeError) as e:
+        raise HTTPException(status_code=503, detail=f"Ollama unavailable: {e}")
+    return Response(content=wav, media_type="audio/wav")
 
 
 @app.post("/api/interviews", response_model=protocol.CreateInterviewResponse)

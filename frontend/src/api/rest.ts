@@ -6,6 +6,10 @@ export async function fetchVoices(): Promise<string[]> {
   return (await r.json()).voices as string[]
 }
 
+export function voiceSampleUrl(voice: string): string {
+  return `/api/voices/${encodeURIComponent(voice)}/sample`
+}
+
 export async function createInterview(body: {
   subject: string; guest_hint?: string; voice_host?: string; voice_guest?: string
   questions?: number; level?: string

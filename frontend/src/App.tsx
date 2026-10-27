@@ -20,7 +20,6 @@ export default function App() {
   const [speakingTurn, setSpeakingTurn] = useState<number | null>(null)
   const [voiceNames, setVoiceNames] = useState({ host: 'Preston', guest: 'Maeve' })
   const [recordedVoices, setRecordedVoices] = useState({ host: 'Preston', guest: 'Maeve' })
-  const [voiceStarted, setVoiceStarted] = useState(false)
   const [replaying, setReplaying] = useState(false)
   const [revoicing, setRevoicing] = useState(false)
   const [allVoices, setAllVoices] = useState<string[]>([])
@@ -51,7 +50,6 @@ export default function App() {
       if (ev.type === 'status') statusRef.current = ev.state
       if (ev.type === 'error') statusRef.current = 'error'
       dispatch(ev)
-      if (ev.type === 'audio_start' || ev.type === 'audio_error') setVoiceStarted(true)
       if (ev.type === 'audio_start') player.beginTurn(ev.turn_id)
       if (ev.type === 'audio_end') player.endTurn(ev.turn_id)
       // 'done' drains naturally; 'stopped'/'error' cut playback off
@@ -125,7 +123,7 @@ export default function App() {
     sockRef.current?.close(); playerRef.current?.stopAll()
     sockRef.current = null; playerRef.current = null
     setInterviewId(null); setPersona(null); setStarted(false); setSpeakingTurn(null)
-    setVoiceStarted(false); setReplaying(false); setRevoicing(false)
+    setReplaying(false); setRevoicing(false)
     statusRef.current = 'idle'
     dispatch({ type: 'reset' })
   }
@@ -170,7 +168,8 @@ export default function App() {
           speaking={speakingMsg?.speaker === 'guest'} />
       </div>
       {state.error && <div className="error-banner">{state.error}</div>}
-      {voiceStarted && <Transcript messages={state.messages} speakingTurn={speakingTurn} />}
+      {state.messages.some(m => m.revealed) &&
+        <Transcript messages={state.messages} speakingTurn={speakingTurn} />}
       {!started && <button className="start-btn" onClick={start}>▶ Start interview</button>}
     </>
   )

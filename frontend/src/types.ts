@@ -11,6 +11,7 @@ export interface ChatMessage {
   phase: Phase
   round: number
   text: string
+  revealed: boolean  // becomes true when this turn's audio starts
   audioError?: boolean
 }
 

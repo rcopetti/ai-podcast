@@ -5,19 +5,44 @@ from .protocol import Persona, Speaker
 HOST_LABEL = "Host"
 
 SPEECH_LEVELS = {
-    "kids": "as if speaking to young children — very simple words, playful analogies, short sentences",
-    "teen": "as if speaking to teenagers — casual and relatable, explain any jargon you use",
-    "general": "for a general audience — friendly plain language, minimal jargon",
-    "curious": "for curious beginners — accessible but substantive, briefly explain technical terms",
-    "student": "for university students — correct terminology, moderate depth",
-    "professional": "for industry professionals — fluent jargon and practical depth",
-    "technical": "for technical experts — precise and dense, assume deep background",
-    "academic": "in a highly formal academic register — rigorous, hedged, precise",
+    "kids": {
+        "style": "as if speaking to young children — very simple words, playful analogies",
+        "depth": "Ask one simple, direct question at a time; answers cover a single idea in 1-2 short sentences.",
+    },
+    "teen": {
+        "style": "as if speaking to teenagers — casual and relatable, explain any jargon you use",
+        "depth": "Questions stay concrete and relatable; answers are brief and punchy, avoiding dense detail.",
+    },
+    "general": {
+        "style": "for a general audience — friendly plain language, minimal jargon",
+        "depth": "Questions stay broad and accessible; answers cover the gist concisely, without fine detail.",
+    },
+    "curious": {
+        "style": "for curious beginners — accessible but substantive, briefly explain technical terms",
+        "depth": "Questions invite explanation; answers give a clear overview with one concrete example.",
+    },
+    "student": {
+        "style": "for university students — correct terminology, moderate depth",
+        "depth": "Questions probe understanding; answers give solid explanations with relevant detail.",
+    },
+    "professional": {
+        "style": "for industry professionals — fluent jargon and practical depth",
+        "depth": "Questions dig into practice and trade-offs; answers are detailed and grounded in real experience.",
+    },
+    "technical": {
+        "style": "for technical experts — precise and dense, assume deep background",
+        "depth": "Questions are precise and probing, drilling into mechanisms; answers are detailed and technically exact.",
+    },
+    "academic": {
+        "style": "in a highly formal academic register — rigorous, hedged, precise",
+        "depth": "Questions are rigorous and nuanced; answers are thorough, carefully qualified, and formally structured.",
+    },
 }
 
 
 def _level_line(level: str) -> str:
-    return f"Speak {SPEECH_LEVELS.get(level, SPEECH_LEVELS['general'])}."
+    lv = SPEECH_LEVELS.get(level, SPEECH_LEVELS["general"])
+    return f"Speak {lv['style']}. {lv['depth']}"
 
 
 def persona_messages(subject: str, hint: str | None) -> list[dict]:

@@ -60,8 +60,12 @@ def test_question_message_includes_round():
 def test_level_directive_in_system_prompts():
     kids = agents.intro_messages("s", P, [], level="kids")
     assert "young children" in kids[0]["content"]
+    assert "single idea" in kids[0]["content"]  # granularity guidance
     academic = agents.guest_answer_messages("s", P, [], level="academic")
     assert "formal academic" in academic[0]["content"]
+    assert "thorough" in academic[0]["content"]  # granularity guidance
+    technical = agents.question_messages("s", P, [], n=1, total=3, level="technical")
+    assert "probing" in technical[0]["content"]
     default = agents.question_messages("s", P, [], n=1, total=3)
     assert "general audience" in default[0]["content"]
     assert len(agents.SPEECH_LEVELS) >= 8

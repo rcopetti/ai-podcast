@@ -26,9 +26,18 @@ class CreateInterviewResponse(BaseModel):
     persona: Persona
 
 
+class RevoiceTurn(BaseModel):
+    turn_id: int
+    speaker: Speaker
+    text: str
+
+
 class ClientMessage(BaseModel):
-    type: Literal["start", "pause", "resume", "skip", "stop"]
+    type: Literal["start", "pause", "resume", "skip", "stop", "revoice"]
     turn_id: int | None = None  # only meaningful for skip
+    turns: list[RevoiceTurn] | None = None  # only meaningful for revoice
+    voice_host: str | None = None
+    voice_guest: str | None = None
 
 
 def ev_turn_start(turn_id: int, speaker: str, label: str, phase: str, round: int) -> dict:

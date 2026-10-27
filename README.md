@@ -18,7 +18,7 @@ ollama serve
 
 # terminal 2
 cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app.main:app --port 8000
+.venv/bin/uvicorn app.main:app --port 8800
 
 # terminal 3
 cd frontend && npm install && npm run dev   # http://localhost:5173

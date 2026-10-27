@@ -1302,7 +1302,7 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   plugins: [react()],
   server: {
-    proxy: { '/api': { target: 'http://localhost:8000', ws: true } },
+    proxy: { '/api': { target: 'http://localhost:8800', ws: true } },
   },
   test: { environment: 'node' },
 })
@@ -2174,7 +2174,7 @@ ollama serve
 
 # terminal 2
 cd backend && python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/uvicorn app.main:app --port 8000
+.venv/bin/uvicorn app.main:app --port 8800
 
 # terminal 3
 cd frontend && npm install && npm run dev   # http://localhost:5173
@@ -2199,7 +2199,7 @@ Env vars: `OLLAMA_BASE_URL`, `CHAT_MODEL`, `TTS_MODEL`, `HOST_VOICE`, `GUEST_VOI
 - [ ] **Step 2: Manual E2E**
 
 ```bash
-cd backend && .venv/bin/uvicorn app.main:app --port 8000 &
+cd backend && .venv/bin/uvicorn app.main:app --port 8800 &
 cd frontend && npm run dev &
 ```
 

@@ -1,6 +1,6 @@
 import json
 
-from .protocol import Persona
+from .protocol import Persona, Speaker
 
 HOST_LABEL = "Host"
 
@@ -49,13 +49,13 @@ def _guest_system(subject: str, persona: Persona) -> str:
             "Short paragraphs suitable for text-to-speech. No emojis or markdown.")
 
 
-def history_for(speaker: str, history: list[dict]) -> list[dict]:
+def history_for(speaker: Speaker, history: list[dict]) -> list[dict]:
     out = []
     for m in history:
         if m["speaker"] == speaker:
             out.append({"role": "assistant", "content": m["text"]})
         else:
-            label = "Host" if m["speaker"] == "interviewer" else "Guest"
+            label = HOST_LABEL if m["speaker"] == "interviewer" else "Guest"
             out.append({"role": "user", "content": f"{label}: {m['text']}"})
     return out
 

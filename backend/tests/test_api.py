@@ -25,6 +25,30 @@ def test_voices_from_ollama(client, monkeypatch):
     assert client.get("/api/voices").json()["voices"] == ["Alfie", "Maeve"]
 
 
+def test_voice_sample_returns_wav(client, monkeypatch):
+    async def fake_speech(text, voice=None):
+        assert voice == "Maeve"
+        assert "Maeve" in text
+        yield b"RIFF....WAVEfmt "
+        yield b"pcmdata"
+    monkeypatch.setattr(main.ollama_client, "speech_bytes", fake_speech)
+    resp = client.get("/api/voices/Maeve/sample")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "audio/wav"
+    assert resp.content == b"RIFF....WAVEfmt pcmdata"
+
+
+def test_voice_sample_ollama_down(client, monkeypatch):
+    import httpx
+
+    async def fake_speech(text, voice=None):
+        raise httpx.ConnectError("refused")
+        yield  # pragma: no cover - makes this an async generator
+    monkeypatch.setattr(main.ollama_client, "speech_bytes", fake_speech)
+    resp = client.get("/api/voices/Maeve/sample")
+    assert resp.status_code == 503
+
+
 def test_create_interview_returns_persona(client, monkeypatch):
     async def fake_chat(messages, model=None, json_mode=False):
         return '{"name": "Dr. Ada", "role": "Physicist", "bio": "Quantum."}'

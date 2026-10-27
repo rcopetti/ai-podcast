@@ -84,6 +84,15 @@ describe('InterviewSocket', () => {
     expect(ws.sent).toEqual(['{"type":"skip","turn_id":5}', '{"type":"skip"}'])
   })
 
+  it('sends revoice with turns and voices', () => {
+    const { sock, ws } = connect()
+    ws.open()
+    sock.revoice([{ turn_id: 1, speaker: 'guest', text: 'hi' }], 'H', 'G')
+    expect(ws.sent).toEqual([
+      '{"type":"revoice","turns":[{"turn_id":1,"speaker":"guest","text":"hi"}],"voice_host":"H","voice_guest":"G"}',
+    ])
+  })
+
   it('queues sends while CONNECTING and flushes on open', () => {
     const { sock, ws } = connect()
     sock.start(); sock.pause()

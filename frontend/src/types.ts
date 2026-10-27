@@ -26,3 +26,5 @@ export type ServerEvent =
   | { type: 'error'; message: string }
 
 export interface CreateInterviewResponse { id: string; persona: Persona }
+
+export interface RevoiceTurn { turn_id: number; speaker: Speaker; text: string }

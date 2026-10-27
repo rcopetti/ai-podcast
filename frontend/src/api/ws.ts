@@ -1,4 +1,4 @@
-import type { ServerEvent } from '../types'
+import type { RevoiceTurn, ServerEvent } from '../types'
 
 export class InterviewSocket {
   private ws: WebSocket
@@ -44,6 +44,9 @@ export class InterviewSocket {
     this.send('skip', turnId === undefined ? undefined : { turn_id: turnId })
   }
   stop() { this.send('stop') }
+  revoice(turns: RevoiceTurn[], voiceHost: string, voiceGuest: string) {
+    this.send('revoice', { turns, voice_host: voiceHost, voice_guest: voiceGuest })
+  }
   close() {
     this.pending = []
     this.ws.onclose = null  // intentional close: don't report via onClose

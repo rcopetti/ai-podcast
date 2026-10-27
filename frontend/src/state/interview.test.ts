@@ -19,6 +19,31 @@ describe('interview reducer', () => {
     expect(s.messages[0].turnId).toBe(1)
   })
 
+  it('hides a turn until it becomes the actively playing turn', () => {
+    let s = reducer(initialState, { type: 'turn_start', turn_id: 1, speaker: 'interviewer', label: 'Host', phase: 'intro', round: 0 })
+    s = reducer(s, { type: 'text_delta', turn_id: 1, text: 'secret' })
+    // audio_start alone is too early — audio is buffered ahead of playback
+    s = reducer(s, { type: 'audio_start', turn_id: 1, sample_rate: 24000, format: 's16le', channels: 1 })
+    expect(s.messages[0].revealed).toBe(false)
+    s = reducer(s, { type: 'heard', turn_id: 1 })
+    expect(s.messages[0].revealed).toBe(true)
+    expect(s.messages[0].text).toBe('secret')
+  })
+
+  it('hearing a later turn reveals all earlier turns', () => {
+    let s = reducer(initialState, { type: 'turn_start', turn_id: 1, speaker: 'interviewer', label: 'Host', phase: 'intro', round: 0 })
+    s = reducer(s, { type: 'turn_start', turn_id: 2, speaker: 'guest', label: 'Ada', phase: 'answer', round: 1 })
+    s = reducer(s, { type: 'heard', turn_id: 2 })
+    expect(s.messages.map(m => m.revealed)).toEqual([true, true])
+  })
+
+  it('reveals a turn whose audio errors so its text still shows', () => {
+    let s = reducer(initialState, { type: 'turn_start', turn_id: 1, speaker: 'guest', label: 'Ada', phase: 'answer', round: 1 })
+    s = reducer(s, { type: 'audio_error', turn_id: 1, message: 'x' })
+    expect(s.messages[0].revealed).toBe(true)
+    expect(s.messages[0].audioError).toBe(true)
+  })
+
   it('tracks status and phase', () => {
     let s = reducer(initialState, { type: 'status', state: 'running' })
     expect(s.status).toBe('running')

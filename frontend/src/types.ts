@@ -11,6 +11,7 @@ export interface ChatMessage {
   phase: Phase
   round: number
   text: string
+  revealed: boolean  // becomes true when this turn's audio starts
   audioError?: boolean
 }
 
@@ -26,3 +27,5 @@ export type ServerEvent =
   | { type: 'error'; message: string }
 
 export interface CreateInterviewResponse { id: string; persona: Persona }
+
+export interface RevoiceTurn { turn_id: number; speaker: Speaker; text: string }

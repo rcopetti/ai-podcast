@@ -19,6 +19,17 @@ def test_client_message_invalid():
         protocol.ClientMessage.model_validate_json('{"type": "bogus"}')
 
 
+def test_revoice_message_parses():
+    msg = protocol.ClientMessage.model_validate_json(
+        '{"type": "revoice",'
+        ' "turns": [{"turn_id": 1, "speaker": "guest", "text": "hi"}],'
+        ' "voice_host": "A", "voice_guest": "B"}')
+    assert msg.turns is not None
+    assert msg.turns[0].turn_id == 1
+    assert msg.turns[0].speaker == "guest"
+    assert msg.voice_host == "A"
+
+
 def test_events_are_json_serializable():
     for ev in [
         protocol.ev_turn_start(1, "interviewer", "Host", "intro", 0),

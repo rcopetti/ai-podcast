@@ -60,4 +60,42 @@ describe('PcmPlayer', () => {
     expect(() => p.stopAll()).not.toThrow()
     expect(ctxs[0].state).toBe('closed')
   })
+
+  it('replays archived audio on a fresh context after stopAll', () => {
+    const p = new PcmPlayer()
+    p.beginTurn(1); p.push(1, PCM); p.endTurn(1)
+    p.stopAll()
+    const seen: (number | null)[] = []
+    let ended = false
+    p.onActiveTurn = t => seen.push(t)
+    p.onReplayEnd = () => { ended = true }
+    p.replay()
+    expect(ctxs).toHaveLength(2)  // closed ctx replaced
+    expect(ctxs[1].sources).toHaveLength(1)
+    expect(seen).toEqual([1])
+    ctxs[1].sources[0].onended?.()
+    expect(ended).toBe(true)
+    expect(seen).toEqual([1, null])
+  })
+
+  it('hasRecording reflects archived chunks; clearRecording empties it', () => {
+    const p = new PcmPlayer()
+    expect(p.hasRecording()).toBe(false)
+    p.beginTurn(1)
+    expect(p.hasRecording()).toBe(false)  // registered but no audio yet
+    p.push(1, PCM)
+    expect(p.hasRecording()).toBe(true)
+    p.clearRecording()
+    expect(p.hasRecording()).toBe(false)
+  })
+
+  it('stopReplay halts replay and reports via onReplayEnd', () => {
+    const p = new PcmPlayer()
+    p.beginTurn(1); p.push(1, PCM); p.endTurn(1)
+    let ended = 0
+    p.onReplayEnd = () => { ended++ }
+    p.replay()
+    p.stopReplay()
+    expect(ended).toBe(1)
+  })
 })

@@ -7,16 +7,26 @@ export class PcmPlayer {
   private ctx = new AudioContext()
   private buffer = new TurnBuffer()
   private live: AudioBufferSourceNode[] = []
+  private replayLive: AudioBufferSourceNode[] = []
   private nextStart = 0
+  private archive = new Map<number, Float32Array[]>()
+  private replayQueue: number[] = []
+  private replaying = false
   onActiveTurn?: (turnId: number | null) => void
+  onReplayEnd?: () => void
 
   beginTurn(turnId: number) {
     this.buffer.push(turnId, new Float32Array(0))  // registers turn order
+    if (!this.archive.has(turnId)) this.archive.set(turnId, [])
     this.pump()
   }
 
   push(turnId: number, pcm: ArrayBuffer) {
-    this.buffer.push(turnId, s16ToF32(pcm))
+    const f32 = s16ToF32(pcm)
+    this.buffer.push(turnId, f32)
+    const chunks = this.archive.get(turnId) ?? []
+    chunks.push(f32)
+    this.archive.set(turnId, chunks)
     this.pump()
   }
 
@@ -44,7 +54,75 @@ export class PcmPlayer {
     this.pump()         // schedule the next turn's buffered chunks immediately
   }
 
+  hasRecording(): boolean {
+    for (const chunks of this.archive.values()) {
+      if (chunks.some(c => c.length > 0)) return true
+    }
+    return false
+  }
+
+  clearRecording() {
+    this.archive.clear()
+  }
+
+  replay() {
+    if (this.replaying || !this.hasRecording()) return
+    if (this.ctx.state === 'closed') this.ctx = new AudioContext()
+    void this.ctx.resume()  // may be suspended from an earlier pause()
+    this.nextStart = 0
+    this.replayQueue = [...this.archive.keys()]
+    this.replaying = true
+    this.playNextReplayTurn()
+  }
+
+  stopReplay() {
+    if (!this.replaying) return
+    this.replayQueue = []
+    this.replayLive.forEach(src => { src.onended = null; try { src.stop() } catch { /* ended */ } })
+    this.replayLive = []
+    this.nextStart = 0
+    this.endReplay()
+  }
+
+  private playNextReplayTurn() {
+    let id: number | undefined
+    while (id === undefined && this.replayQueue.length > 0) {
+      const next = this.replayQueue.shift()!
+      if (this.archive.get(next)!.some(c => c.length > 0)) id = next
+    }
+    if (id === undefined) { this.endReplay(); return }
+    let last: AudioBufferSourceNode | null = null
+    for (const chunk of this.archive.get(id)!) {
+      const buf = this.ctx.createBuffer(1, chunk.length, SAMPLE_RATE)
+      buf.copyToChannel(chunk as Float32Array<ArrayBuffer>, 0)
+      const src = this.ctx.createBufferSource()
+      src.buffer = buf
+      src.connect(this.ctx.destination)
+      const start = Math.max(this.ctx.currentTime + 0.03, this.nextStart)
+      src.start(start)
+      this.nextStart = start + buf.duration
+      this.replayLive.push(src)
+      last = src
+      src.onended = () => {
+        this.replayLive = this.replayLive.filter(s => s !== src)
+        src.disconnect()
+        if (src === last) this.playNextReplayTurn()
+      }
+    }
+    this.onActiveTurn?.(id)
+  }
+
+  private endReplay() {
+    this.replaying = false
+    this.onActiveTurn?.(null)
+    this.onReplayEnd?.()
+  }
+
   stopAll() {
+    this.replayQueue = []
+    this.replaying = false
+    this.replayLive.forEach(src => { src.onended = null; try { src.stop() } catch { /* ended */ } })
+    this.replayLive = []
     this.live.forEach(src => { src.onended = null; try { src.stop() } catch { /* ended */ } })
     this.live = []
     this.nextStart = 0

@@ -168,28 +168,42 @@ class Orchestrator:
         text = "".join(parts).strip() or "Let's move on."
         await self._send(protocol.ev_turn_end(tid))
         if not self._stopped and not self._skip:
-            await self._send(protocol.ev_audio_start(tid))
-            stream = self.deps.speech(text, voice)
-            try:
-                while True:
-                    try:
-                        pcm = await stream.__anext__()
-                    except StopAsyncIteration:
-                        break
-                    except Exception as e:
-                        await self._send(protocol.ev_audio_error(tid, str(e)))
-                        break
-                    if self._stopped or self._skip:
-                        break
-                    await self._send(pcm)
-            finally:
-                try:
-                    await stream.aclose()
-                except Exception:
-                    logger.exception("failed to close speech stream (turn %s)", tid)
-                await self._send(protocol.ev_audio_end(tid))
+            await self._stream_audio(tid, text, voice)
         self._skip = False
         return text
+
+    async def _stream_audio(self, tid: int, text: str, voice: str) -> None:
+        await self._send(protocol.ev_audio_start(tid))
+        stream = self.deps.speech(text, voice)
+        try:
+            while True:
+                try:
+                    pcm = await stream.__anext__()
+                except StopAsyncIteration:
+                    break
+                except Exception as e:
+                    await self._send(protocol.ev_audio_error(tid, str(e)))
+                    break
+                if self._stopped or self._skip:
+                    break
+                await self._send(pcm)
+        finally:
+            try:
+                await stream.aclose()
+            except Exception:
+                logger.exception("failed to close speech stream (turn %s)", tid)
+            await self._send(protocol.ev_audio_end(tid))
+
+    async def revoice(self, turns: list[protocol.RevoiceTurn],
+                      voice_host: str, voice_guest: str) -> None:
+        await self._send(protocol.ev_status("running"))
+        voices = {"interviewer": voice_host, "guest": voice_guest}
+        for turn in turns:
+            if self._stopped:
+                break
+            await self._stream_audio(turn.turn_id, turn.text,
+                                     voices.get(turn.speaker, voice_guest))
+        await self._send(protocol.ev_status("stopped" if self._stopped else "done"))
 
     async def _should_followup(self) -> bool:
         await self._checkpoint()

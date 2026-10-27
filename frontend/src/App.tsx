@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { fetchVoices } from './api/rest'
 import { InterviewSocket } from './api/ws'
 import { PcmPlayer } from './audio/player'
 import { Controls } from './components/Controls'
@@ -18,21 +19,36 @@ export default function App() {
   const [started, setStarted] = useState(false)
   const [speakingTurn, setSpeakingTurn] = useState<number | null>(null)
   const [voiceNames, setVoiceNames] = useState({ host: 'Preston', guest: 'Maeve' })
+  const [recordedVoices, setRecordedVoices] = useState({ host: 'Preston', guest: 'Maeve' })
+  const [replaying, setReplaying] = useState(false)
+  const [revoicing, setRevoicing] = useState(false)
+  const [allVoices, setAllVoices] = useState<string[]>([])
   const sockRef = useRef<InterviewSocket | null>(null)
   const playerRef = useRef<PcmPlayer | null>(null)
   const statusRef = useRef<Status>('idle')
 
+  useEffect(() => { fetchVoices().then(setAllVoices).catch(() => setAllVoices([])) }, [])
+
   const onCreated = useCallback((id: string, p: Persona, subj: string,
                                  v: { host: string; guest: string }) => {
     setInterviewId(id); setPersona(p); setSubject(subj)
-    setVoiceNames(v); setSetupError(null)
+    setVoiceNames(v); setRecordedVoices(v); setSetupError(null)
   }, [])
+
+  function makePlayer() {
+    const player = new PcmPlayer()
+    player.onActiveTurn = t => {
+      setSpeakingTurn(t)
+      if (t !== null) dispatch({ type: 'heard', turn_id: t })
+    }
+    player.onReplayEnd = () => setReplaying(false)
+    return player
+  }
 
   function start() {
     if (!interviewId || sockRef.current) return
     const sock = new InterviewSocket(interviewId)
-    const player = new PcmPlayer()
-    player.onActiveTurn = setSpeakingTurn
+    const player = makePlayer()
     sock.onEvent = ev => {
       if (ev.type === 'status') statusRef.current = ev.state
       if (ev.type === 'error') statusRef.current = 'error'
@@ -55,12 +71,62 @@ export default function App() {
     sock.start()
   }
 
+  function revoice() {
+    if (!interviewId || revoicing) return
+    const turns = state.messages
+      .filter(m => m.text.trim() !== '')
+      .map(m => ({ turn_id: m.turnId, speaker: m.speaker, text: m.text }))
+    if (!turns.length) return
+    playerRef.current?.stopAll()
+    const player = makePlayer()
+    const voices = { ...voiceNames }
+    const sock = new InterviewSocket(interviewId)
+    sock.onEvent = ev => {
+      if (ev.type === 'audio_start') player.beginTurn(ev.turn_id)
+      if (ev.type === 'audio_end') player.endTurn(ev.turn_id)
+      if (ev.type === 'audio_error') dispatch(ev)  // flags the bubble
+      if (ev.type === 'error') { dispatch(ev); setRevoicing(false) }
+      // revoice statuses are not dispatched: the interview stays in over-state
+      if (ev.type === 'status' && (ev.state === 'done' || ev.state === 'stopped')) {
+        setRevoicing(false)
+        setRecordedVoices(voices)
+      }
+    }
+    sock.onAudio = (tid, chunk) => player.push(tid, chunk)
+    sock.onClose = () => setRevoicing(false)
+    sockRef.current = sock
+    playerRef.current = player
+    setRevoicing(true)
+    sock.revoice(turns, voices.host, voices.guest)
+  }
+
+  function replay() {
+    const player = playerRef.current
+    if (!player || replaying || revoicing) return
+    const sameVoices = voiceNames.host === recordedVoices.host
+                    && voiceNames.guest === recordedVoices.guest
+    if (sameVoices && player.hasRecording()) {
+      setReplaying(true)
+      player.replay()
+    } else {
+      revoice()
+    }
+  }
+
+  function stopReplay() {
+    if (revoicing) sockRef.current?.close()
+    playerRef.current?.stopReplay()
+    setRevoicing(false)
+    setReplaying(false)
+  }
+
   useEffect(() => () => { sockRef.current?.close(); playerRef.current?.stopAll() }, [])
 
   function reset() {
     sockRef.current?.close(); playerRef.current?.stopAll()
     sockRef.current = null; playerRef.current = null
     setInterviewId(null); setPersona(null); setStarted(false); setSpeakingTurn(null)
+    setReplaying(false); setRevoicing(false)
     statusRef.current = 'idle'
     dispatch({ type: 'reset' })
   }
@@ -87,6 +153,15 @@ export default function App() {
           onSkip={() => { sockRef.current?.skip(speakingTurn ?? undefined); playerRef.current?.skipCurrent() }}
           onStop={() => { sockRef.current?.stop(); playerRef.current?.stopAll() }}
           onReset={reset}
+          voices={allVoices}
+          voiceHost={voiceNames.host}
+          voiceGuest={voiceNames.guest}
+          onVoiceHost={v => setVoiceNames(s => ({ ...s, host: v }))}
+          onVoiceGuest={v => setVoiceNames(s => ({ ...s, guest: v }))}
+          canReplay={state.messages.some(m => m.text.trim() !== '')}
+          replayBusy={replaying || revoicing}
+          onReplay={replay}
+          onStopReplay={stopReplay}
         />
       </div>
       <div className="speakers">
@@ -96,7 +171,8 @@ export default function App() {
           speaking={speakingMsg?.speaker === 'guest'} />
       </div>
       {state.error && <div className="error-banner">{state.error}</div>}
-      <Transcript messages={state.messages} speakingTurn={speakingTurn} />
+      {state.messages.some(m => m.revealed) &&
+        <Transcript messages={state.messages} speakingTurn={speakingTurn} />}
       {!started && <button className="start-btn" onClick={start}>▶ Start interview</button>}
     </>
   )

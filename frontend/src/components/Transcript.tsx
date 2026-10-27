@@ -7,7 +7,7 @@ export function Transcript({ messages, speakingTurn }: { messages: ChatMessage[]
 
   return (
     <div className="transcript">
-      {messages.map(m => (
+      {messages.filter(m => m.revealed).map(m => (
         <div key={m.turnId} className={`bubble ${m.speaker} ${m.turnId === speakingTurn ? 'live' : ''}`}>
           <div className="bubble-label">{m.label}</div>
           <div className="bubble-text">{m.text}{m.text === '' && <span className="caret">▌</span>}</div>

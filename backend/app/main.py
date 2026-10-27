@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import agents, config, ollama_client, orchestrator, protocol
 
 app = FastAPI(title="AI Interview Simulation")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],
+app.add_middleware(CORSMiddleware, allow_origins=["http://0.0.0.0:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
 logger = logging.getLogger(__name__)

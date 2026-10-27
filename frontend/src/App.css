@@ -38,3 +38,4 @@ body { margin: 0; background: #0f1115; color: #e8eaf0; }
 .controls button { padding: 9px 16px; border-radius: 8px; border: 1px solid #333; background: #171a21; color: inherit; cursor: pointer; }
 .controls button.danger { border-color: #a33; color: #f08888; }
 .error-banner { background: #3a1520; border: 1px solid #a33; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; }
+.start-btn { display: block; margin: 24px auto; padding: 12px 28px; border-radius: 10px; border: 0; background: #4f7cff; color: white; font-size: 16px; cursor: pointer; }

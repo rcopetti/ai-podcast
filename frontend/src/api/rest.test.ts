@@ -9,8 +9,13 @@ function mockFetch(impl: (url: string, init?: RequestInit) => object) {
 
 describe('rest api', () => {
   it('fetchVoices returns the voices array', async () => {
-    mockFetch(() => ({ json: async () => ({ voices: ['Preston', 'Maeve'] }) }))
+    mockFetch(() => ({ ok: true, json: async () => ({ voices: ['Preston', 'Maeve'] }) }))
     await expect(fetchVoices()).resolves.toEqual(['Preston', 'Maeve'])
+  })
+
+  it('fetchVoices throws on failure', async () => {
+    mockFetch(() => ({ ok: false, status: 503, json: async () => ({ detail: 'tts down' }) }))
+    await expect(fetchVoices()).rejects.toThrow('tts down')
   })
 
   it('createInterview posts JSON and returns id + persona', async () => {

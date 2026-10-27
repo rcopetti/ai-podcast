@@ -2,6 +2,7 @@ import type { CreateInterviewResponse } from '../types'
 
 export async function fetchVoices(): Promise<string[]> {
   const r = await fetch('/api/voices')
+  if (!r.ok) throw new Error((await r.json()).detail ?? `HTTP ${r.status}`)
   return (await r.json()).voices as string[]
 }
 

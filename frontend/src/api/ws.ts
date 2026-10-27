@@ -3,6 +3,7 @@ import type { ServerEvent } from '../types'
 export class InterviewSocket {
   private ws: WebSocket
   private audioTurn: number | null = null
+  private pending: string[] = []
   onEvent?: (ev: ServerEvent) => void
   onAudio?: (turnId: number, chunk: ArrayBuffer) => void
   onClose?: () => void
@@ -21,14 +22,27 @@ export class InterviewSocket {
         this.onAudio?.(this.audioTurn, e.data as ArrayBuffer)
       }
     }
+    this.ws.onopen = () => {
+      for (const msg of this.pending) this.ws.send(msg)
+      this.pending = []
+    }
     this.ws.onclose = () => this.onClose?.()
   }
 
-  private send(type: string) { this.ws.send(JSON.stringify({ type })) }
+  private send(type: string) {
+    const msg = JSON.stringify({ type })
+    if (this.ws.readyState === WebSocket.OPEN) this.ws.send(msg)
+    else if (this.ws.readyState === WebSocket.CONNECTING) this.pending.push(msg)
+    // CLOSING/CLOSED: drop silently
+  }
   start() { this.send('start') }
   pause() { this.send('pause') }
   resume() { this.send('resume') }
   skip() { this.send('skip') }
   stop() { this.send('stop') }
-  close() { this.ws.close() }
+  close() {
+    this.pending = []
+    this.ws.onclose = null  // intentional close: don't report via onClose
+    this.ws.close()
+  }
 }

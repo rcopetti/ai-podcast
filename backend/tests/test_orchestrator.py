@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from app import orchestrator
+from app import orchestrator, protocol
 from app.protocol import Persona
 
 
@@ -340,3 +340,69 @@ async def test_chat_retry_once_recovers():
     assert rec.events[-1] == {"type": "status", "state": "done"}
     assert orch.history[0] == {"speaker": "interviewer", "text": "ok"}
     assert calls["n"] == 9  # 8 turns + 1 retry
+
+
+@pytest.mark.asyncio
+async def test_revoice_streams_audio_per_turn_with_speaker_voices():
+    rec = Recorder()
+    voices_seen = []
+
+    async def chat_stream(messages):
+        yield "unused"
+
+    async def decide(messages):
+        return "NEXT"
+
+    async def speech(text, voice):
+        voices_seen.append(voice)
+        yield b"\x01\x00" * 4
+
+    deps = orchestrator.Deps(chat_stream=chat_stream, decide=decide, speech=speech)
+    orch = make_orch(rec, deps)
+    turns = [
+        protocol.RevoiceTurn(turn_id=1, speaker="interviewer", text="intro"),
+        protocol.RevoiceTurn(turn_id=2, speaker="guest", text="answer"),
+        protocol.RevoiceTurn(turn_id=3, speaker="interviewer", text="closing"),
+    ]
+    await orch.revoice(turns, "NewHost", "NewGuest")
+    assert rec.events[0] == {"type": "status", "state": "running"}
+    assert rec.events[-1] == {"type": "status", "state": "done"}
+    assert voices_seen == ["NewHost", "NewGuest", "NewHost"]
+    starts = [e["turn_id"] for e in rec.events if e["type"] == "audio_start"]
+    ends = [e["turn_id"] for e in rec.events if e["type"] == "audio_end"]
+    assert starts == [1, 2, 3] == ends
+    assert len(rec.binary) == 3
+    assert "turn_start" not in types(rec.events)  # no LLM/text events
+    assert "text_delta" not in types(rec.events)
+
+
+@pytest.mark.asyncio
+async def test_revoice_stop_emits_stopped():
+    rec = Recorder()
+
+    async def chat_stream(messages):
+        yield "unused"
+
+    async def decide(messages):
+        return "NEXT"
+
+    async def speech(text, voice):
+        yield b"\x00" * 4
+
+    deps = orchestrator.Deps(chat_stream=chat_stream, decide=decide, speech=speech)
+    orch = make_orch(rec, deps)
+    orig_send = orch._send
+
+    async def send_and_stop(msg):
+        await orig_send(msg)
+        if isinstance(msg, dict) and msg.get("type") == "audio_end":
+            orch.stop()
+
+    orch._send = send_and_stop
+    turns = [
+        protocol.RevoiceTurn(turn_id=1, speaker="guest", text="a"),
+        protocol.RevoiceTurn(turn_id=2, speaker="guest", text="b"),
+    ]
+    await orch.revoice(turns, "H", "G")
+    assert rec.events[-1] == {"type": "status", "state": "stopped"}
+    assert [e["turn_id"] for e in rec.events if e["type"] == "audio_start"] == [1]

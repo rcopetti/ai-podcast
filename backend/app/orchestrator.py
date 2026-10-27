@@ -30,11 +30,15 @@ def default_deps() -> Deps:
 
 class Orchestrator:
     def __init__(self, subject: str, persona: Persona, voice_host: str,
-                 voice_guest: str, send: SendFunc, deps: Deps | None = None):
+                 voice_guest: str, send: SendFunc, deps: Deps | None = None,
+                 questions: int = config.QUESTIONS_PER_INTERVIEW,
+                 level: str = "general"):
         self.subject = subject
         self.persona = persona
         self.voice_host = voice_host
         self.voice_guest = voice_guest
+        self.questions = questions
+        self.level = level
         self._send = send
         self.deps = deps or default_deps()
         self.history: list[dict] = []
@@ -68,12 +72,12 @@ class Orchestrator:
         try:
             await self._send(protocol.ev_status("running"))
             await self._interviewer_turn("intro", 0, agents.intro_messages)
-            for r in range(1, config.QUESTIONS_PER_INTERVIEW + 1):
+            for r in range(1, self.questions + 1):
                 if self._stopped:
                     break
                 await self._interviewer_turn("question", r,
-                    lambda s, p, h, r=r: agents.question_messages(
-                        s, p, h, n=r, total=config.QUESTIONS_PER_INTERVIEW))
+                    lambda s, p, h, l, r=r: agents.question_messages(
+                        s, p, h, n=r, total=self.questions, level=l))
                 if self._stopped:
                     break
                 await self._guest_turn("answer", r, agents.guest_answer_messages)
@@ -100,7 +104,7 @@ class Orchestrator:
         await self._checkpoint()
         if self._stopped:
             return
-        msgs = build(self.subject, self.persona, self.history)
+        msgs = build(self.subject, self.persona, self.history, self.level)
         text = await self._speak_turn("interviewer", agents.HOST_LABEL, phase,
                                       round_, msgs, self.voice_host)
         if text:
@@ -110,7 +114,7 @@ class Orchestrator:
         await self._checkpoint()
         if self._stopped:
             return
-        msgs = build(self.subject, self.persona, self.history)
+        msgs = build(self.subject, self.persona, self.history, self.level)
         text = await self._speak_turn("guest", self.persona.name, phase,
                                       round_, msgs, self.voice_guest)
         if text:
@@ -210,7 +214,8 @@ class Orchestrator:
         if self._stopped:
             return False
         try:
-            msgs = agents.followup_decision_messages(self.subject, self.persona, self.history)
+            msgs = agents.followup_decision_messages(self.subject, self.persona,
+                                                     self.history, self.level)
             return agents.parse_decision(await self.deps.decide(msgs)) == "FOLLOWUP"
         except Exception:
             logger.exception("followup decision failed")

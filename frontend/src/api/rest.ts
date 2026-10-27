@@ -8,6 +8,7 @@ export async function fetchVoices(): Promise<string[]> {
 
 export async function createInterview(body: {
   subject: string; guest_hint?: string; voice_host?: string; voice_guest?: string
+  questions?: number; level?: string
 }): Promise<CreateInterviewResponse> {
   const r = await fetch('/api/interviews', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),

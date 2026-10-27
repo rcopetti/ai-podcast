@@ -343,6 +343,19 @@ async def test_chat_retry_once_recovers():
 
 
 @pytest.mark.asyncio
+async def test_custom_question_count():
+    rec = Recorder()
+    deps = make_deps(["i", "q1", "a1", "bye"], [])
+    orch = orchestrator.Orchestrator(
+        subject="rust", persona=P, voice_host="Preston", voice_guest="Maeve",
+        send=rec, deps=deps, questions=1)
+    await orch.run()
+    assert phases(rec.events) == [
+        ("intro", 0), ("question", 1), ("answer", 1), ("closing", 0)]
+    assert len([e for e in rec.events if e["type"] == "turn_start"]) == 4
+
+
+@pytest.mark.asyncio
 async def test_revoice_streams_audio_per_turn_with_speaker_voices():
     rec = Recorder()
     voices_seen = []

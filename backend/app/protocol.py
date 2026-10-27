@@ -1,11 +1,13 @@
 from typing import Literal
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import config
 
 Speaker = Literal["interviewer", "guest"]
 Phase = Literal["intro", "question", "answer", "followup", "followup_answer", "closing"]
 Status = Literal["running", "paused", "done", "stopped", "error"]
+Level = Literal["kids", "teen", "general", "curious", "student",
+                "professional", "technical", "academic"]
 
 
 class Persona(BaseModel):
@@ -19,6 +21,8 @@ class CreateInterviewRequest(BaseModel):
     guest_hint: str | None = None
     voice_host: str | None = None
     voice_guest: str | None = None
+    questions: int = Field(default=config.QUESTIONS_PER_INTERVIEW, ge=3, le=10)
+    level: Level = "general"
 
 
 class CreateInterviewResponse(BaseModel):

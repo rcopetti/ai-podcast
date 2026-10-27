@@ -19,6 +19,17 @@ def test_client_message_invalid():
         protocol.ClientMessage.model_validate_json('{"type": "bogus"}')
 
 
+def test_create_request_questions_bounds():
+    req = protocol.CreateInterviewRequest(subject="x", questions=7, level="academic")
+    assert req.questions == 7 and req.level == "academic"
+    with pytest.raises(ValidationError):
+        protocol.CreateInterviewRequest(subject="x", questions=11)
+    with pytest.raises(ValidationError):
+        protocol.CreateInterviewRequest(subject="x", questions=2)
+    with pytest.raises(ValidationError):
+        protocol.CreateInterviewRequest(subject="x", level="bogus")
+
+
 def test_revoice_message_parses():
     msg = protocol.ClientMessage.model_validate_json(
         '{"type": "revoice",'

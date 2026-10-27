@@ -1,0 +1,68 @@
+from typing import Literal
+from pydantic import BaseModel
+
+from . import config
+
+Speaker = Literal["interviewer", "guest"]
+Phase = Literal["intro", "question", "answer", "followup", "followup_answer", "closing"]
+Status = Literal["running", "paused", "done", "stopped", "error"]
+
+
+class Persona(BaseModel):
+    name: str
+    role: str
+    bio: str
+
+
+class CreateInterviewRequest(BaseModel):
+    subject: str
+    guest_hint: str | None = None
+    voice_host: str | None = None
+    voice_guest: str | None = None
+
+
+class CreateInterviewResponse(BaseModel):
+    id: str
+    persona: Persona
+
+
+class ClientMessage(BaseModel):
+    type: Literal["start", "pause", "resume", "skip", "stop"]
+
+
+def ev_turn_start(turn_id: int, speaker: str, label: str, phase: str, round: int) -> dict:
+    return {"type": "turn_start", "turn_id": turn_id, "speaker": speaker,
+            "label": label, "phase": phase, "round": round}
+
+
+def ev_text_delta(turn_id: int, text: str) -> dict:
+    return {"type": "text_delta", "turn_id": turn_id, "text": text}
+
+
+def ev_turn_end(turn_id: int) -> dict:
+    return {"type": "turn_end", "turn_id": turn_id}
+
+
+def ev_audio_start(turn_id: int) -> dict:
+    return {"type": "audio_start", "turn_id": turn_id,
+            "sample_rate": config.SAMPLE_RATE, "format": "s16le", "channels": 1}
+
+
+def ev_audio_end(turn_id: int) -> dict:
+    return {"type": "audio_end", "turn_id": turn_id}
+
+
+def ev_audio_error(turn_id: int, message: str) -> dict:
+    return {"type": "audio_error", "turn_id": turn_id, "message": message}
+
+
+def ev_phase(phase: str, round: int) -> dict:
+    return {"type": "phase", "phase": phase, "round": round}
+
+
+def ev_status(state: str) -> dict:
+    return {"type": "status", "state": state}
+
+
+def ev_error(message: str) -> dict:
+    return {"type": "error", "message": message}

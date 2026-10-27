@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import uuid
 
 import httpx
@@ -12,7 +13,10 @@ app = FastAPI(title="AI Interview Simulation")
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
+logger = logging.getLogger(__name__)
+
 sessions: dict[str, dict] = {}
+# module-level for test seam: patch main.deps, not ollama_client attrs
 deps = orchestrator.default_deps()
 
 
@@ -23,7 +27,7 @@ async def voices():
         if v:
             return {"voices": v}
     except Exception:
-        pass
+        logger.exception("list_voices failed; using fallback voices")
     return {"voices": config.FALLBACK_VOICES}
 
 
@@ -36,7 +40,7 @@ async def create_interview(req: protocol.CreateInterviewRequest):
             persona = agents.parse_persona(await ollama_client.chat_text(msgs, json_mode=True))
             if persona:
                 break
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, RuntimeError, json.JSONDecodeError) as e:
         raise HTTPException(status_code=503, detail=f"Ollama unavailable: {e}")
     persona = persona or agents.fallback_persona(req.subject)
     iid = uuid.uuid4().hex[:12]
@@ -74,7 +78,11 @@ async def stream(ws: WebSocket, iid: str):
             wait_on = {recv_task} | ({run_task} if run_task else set())
             done, _ = await asyncio.wait(wait_on, return_when=asyncio.FIRST_COMPLETED)
             if run_task and run_task in done:
+                run_task.exception()  # retrieve so asyncio doesn't warn "never retrieved"
                 break
+            exc = recv_task.exception()
+            if exc is not None:
+                break  # WebSocketDisconnect or other receive failure → teardown
             try:
                 msg = protocol.ClientMessage.model_validate_json(recv_task.result())
             except Exception:
@@ -100,4 +108,7 @@ async def stream(ws: WebSocket, iid: str):
         recv_task.cancel()
         if run_task and not run_task.done():
             run_task.cancel()
+        await asyncio.gather(recv_task, return_exceptions=True)
+        if run_task:
+            await asyncio.gather(run_task, return_exceptions=True)
         sessions.pop(iid, None)

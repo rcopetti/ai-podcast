@@ -53,3 +53,11 @@ def test_create_interview_ollama_down(client, monkeypatch):
     monkeypatch.setattr(main.ollama_client, "chat_text", fake_chat)
     resp = client.post("/api/interviews", json={"subject": "rust"})
     assert resp.status_code == 503
+
+
+def test_create_interview_ollama_error_frame(client, monkeypatch):
+    async def fake_chat(messages, model=None, json_mode=False):
+        raise RuntimeError("ollama chat error: model exploded")
+    monkeypatch.setattr(main.ollama_client, "chat_text", fake_chat)
+    resp = client.post("/api/interviews", json={"subject": "rust"})
+    assert resp.status_code == 503

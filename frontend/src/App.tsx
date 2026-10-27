@@ -37,7 +37,10 @@ export default function App() {
 
   function makePlayer() {
     const player = new PcmPlayer()
-    player.onActiveTurn = setSpeakingTurn
+    player.onActiveTurn = t => {
+      setSpeakingTurn(t)
+      if (t !== null) dispatch({ type: 'heard', turn_id: t })
+    }
     player.onReplayEnd = () => setReplaying(false)
     return player
   }

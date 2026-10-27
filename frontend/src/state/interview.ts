@@ -13,7 +13,7 @@ export const initialState: InterviewState = {
   status: 'idle', phase: null, round: 0, messages: [], speakingTurn: null, error: null,
 }
 
-export type InterviewAction = ServerEvent | { type: 'reset' }
+export type InterviewAction = ServerEvent | { type: 'reset' } | { type: 'heard'; turn_id: number }
 
 export function reducer(state: InterviewState, ev: InterviewAction): InterviewState {
   switch (ev.type) {
@@ -26,9 +26,12 @@ export function reducer(state: InterviewState, ev: InterviewAction): InterviewSt
     case 'text_delta':
       return { ...state, messages: state.messages.map(m =>
         m.turnId === ev.turn_id ? { ...m, text: m.text + ev.text } : m) }
-    case 'audio_start':
+    case 'heard':
+      // a turn is revealed when it becomes the actively playing turn
+      // (player onActiveTurn), not on audio_start — audio is buffered
+      // ahead of playback, so the server event arrives too early
       return { ...state, messages: state.messages.map(m =>
-        m.turnId === ev.turn_id ? { ...m, revealed: true } : m) }
+        m.turnId <= ev.turn_id ? { ...m, revealed: true } : m) }
     case 'audio_error':
       // no voice will start for this turn — reveal so the text isn't lost
       return { ...state, messages: state.messages.map(m =>

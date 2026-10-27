@@ -10,7 +10,9 @@ def parse_chat_line(line: str) -> str | None:
     if not line.strip():
         return None
     data = json.loads(line)
-    return data.get("message", {}).get("content") or None
+    if err := data.get("error"):
+        raise RuntimeError(f"ollama chat error: {err}")
+    return (data.get("message") or {}).get("content") or None
 
 
 def build_chat_payload(messages: list[dict], model: str | None = None,

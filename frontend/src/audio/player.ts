@@ -8,12 +8,10 @@ export class PcmPlayer {
   private buffer = new TurnBuffer()
   private live: AudioBufferSourceNode[] = []
   private nextStart = 0
-  private scheduled = new Set<number>()
   onActiveTurn?: (turnId: number | null) => void
 
   beginTurn(turnId: number) {
     this.buffer.push(turnId, new Float32Array(0))  // registers turn order
-    this.scheduled.delete(turnId)
     this.pump()
   }
 
@@ -42,14 +40,19 @@ export class PcmPlayer {
       return true
     })
     this.buffer.skip(id)
-    this.scheduled.delete(id)
-    this.onActiveTurn?.(this.buffer.active())
+    this.nextStart = 0  // all scheduled audio was just stopped
+    this.pump()         // schedule the next turn's buffered chunks immediately
   }
 
   stopAll() {
     this.live.forEach(src => { src.onended = null; try { src.stop() } catch { /* ended */ } })
     this.live = []
-    void this.ctx.suspend()
+    this.nextStart = 0
+    this.buffer = new TurnBuffer()  // drop all queued turns/chunks
+    if (this.ctx.state !== 'closed') {
+      void this.ctx.suspend()
+      void this.ctx.close().catch(() => {})  // close() rejects if already closing
+    }
     this.onActiveTurn?.(null)
   }
 
@@ -71,9 +74,9 @@ export class PcmPlayer {
       this.nextStart = start + buf.duration
       this.sourceTurn.set(src, id)
       this.live.push(src)
-      this.scheduled.add(id)
       src.onended = () => {
         this.live = this.live.filter(s => s !== src)
+        src.disconnect()
         this.checkFinished(id)
       }
     }
